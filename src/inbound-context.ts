@@ -60,6 +60,37 @@ const cleanList = (value: unknown): string[] => {
   return out;
 };
 
+const SPECIAL_MENTION_PREFIX = /^@[^\r\n@]+?[\u2002-\u200a\u205f\u3000]+/u;
+const SIMPLE_MENTION_PREFIX = /^@[^@\s\r\n]+[ \t]+/u;
+
+const stripLeadingGroupMention = (
+  body: string,
+  mentionedIds: readonly string[],
+  selfWxid: string | null,
+): string => {
+  const stripped = body.trimStart();
+  if (!stripped.startsWith("@")) return body;
+
+  // The bridge identifies recipients, but doesn't map display names to IDs.
+  // If another person was mentioned, the first name may belong to them.
+  const hasOtherRecipient = selfWxid === null
+    ? new Set(mentionedIds).size > 1
+    : mentionedIds.some((id) => id !== selfWxid);
+  // A mention can follow Chinese text without a separating space. The
+  // preceding character also distinguishes ordinary email addresses.
+  if (hasOtherRecipient || /[^A-Za-z0-9._%+-]@(?=\S)/u.test(stripped)) return body;
+
+  // WeChat usually ends mention pills with U+2005-like spacing; display
+  // names may contain normal spaces, so prefer that delimiter first.
+  const withoutSpecial = stripped.replace(SPECIAL_MENTION_PREFIX, "").trimStart();
+  if (withoutSpecial !== stripped) return withoutSpecial;
+
+  // Fallback for plain "@bot help" payloads. Keep this conservative so
+  // display names with spaces do not eat the actual user question.
+  const withoutSimple = stripped.replace(SIMPLE_MENTION_PREFIX, "");
+  return withoutSimple === stripped ? body : withoutSimple.trimStart();
+};
+
 const inferKind = (msg: BridgeMessage): WeChatInboundEvent["kind"] => {
   if (!msg.hasMedia) return "text";
   const mediaType = (msg.mediaType ?? "").toLowerCase();
@@ -131,13 +162,14 @@ export function buildInboundEvent(
   //     requireMentionInGroups=false (allow all) or set selfWxid (gate
   //     activates). Either way the choice is explicit.
   if (isGroup && options.requireMentionInGroups && effectiveSelfWxid !== null) {
-    if (!mentionedIds.includes(effectiveSelfWxid)) {
+    if (!isMentionedFlag) {
       return null;
     }
   }
 
   const kind = inferKind(msg);
   const mediaUrls = cleanList(msg.mediaUrls);
+  const body = typeof msg.body === "string" ? msg.body : "";
 
   return {
     kind,
@@ -146,7 +178,9 @@ export function buildInboundEvent(
     senderId,
     senderName: cleanString(msg.senderName),
     chatName: cleanString(msg.chatName),
-    body: typeof msg.body === "string" ? msg.body : "",
+    body: isGroup && isMentionedFlag
+      ? stripLeadingGroupMention(body, mentionedIds, effectiveSelfWxid)
+      : body,
     mentionedIds,
     isMentioned: isMentionedFlag,
     mediaUrls,

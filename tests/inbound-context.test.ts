@@ -76,8 +76,72 @@ describe("buildInboundEvent — gating parity with hermes-agent", () => {
     );
     expect(event).not.toBeNull();
     expect(event?.chatType).toBe("group");
-    expect(event?.body).toBe("@bot help");
+    expect(event?.body).toBe("help");
     expect(event?.isMentioned).toBe(true);
+  });
+
+  it("strips a WeChat mention prefix with a spaced display name", () => {
+    const event = buildInboundEvent(
+      baseInbound({
+        senderId: "wxid_user1",
+        isGroup: true,
+        mentionedIds: ["wxid_bot"],
+        isMentioned: true,
+        body: "@示例 助手\u2005今天的测试通过了吗",
+      }),
+      { selfWxid: "wxid_bot", requireMentionInGroups: true },
+    );
+
+    expect(event).not.toBeNull();
+    expect(event?.body).toBe("今天的测试通过了吗");
+    expect(event?.raw.body).toBe("@示例 助手\u2005今天的测试通过了吗");
+  });
+
+  it("uses bridge-authoritative isMentioned for group gating", () => {
+    const event = buildInboundEvent(
+      baseInbound({
+        senderId: "wxid_user1",
+        isGroup: true,
+        mentionedIds: [],
+        isMentioned: true,
+        body: "@bot help",
+      }),
+      { selfWxid: "wxid_bot", requireMentionInGroups: true },
+    );
+
+    expect(event).not.toBeNull();
+    expect(event?.body).toBe("help");
+    expect(event?.isMentioned).toBe(true);
+  });
+
+  it.each([
+    { body: "@Alice\u2005 @Bot\u2005 can you help Alice?", mentionedIds: ["wxid_alice", "wxid_bot"] },
+    { body: "@Alice please ask @Bot", mentionedIds: [] },
+    { body: "@Alice\u2005麻烦@Bot 帮忙", mentionedIds: [] },
+    { body: "@Alice help", mentionedIds: ["wxid_alice"] },
+  ])("preserves the whole text when the leading mention is ambiguous: $body", ({ body, mentionedIds }) => {
+    const event = buildInboundEvent(
+      baseInbound({ body, mentionedIds, isMentioned: true }),
+      { selfWxid: "wxid_bot", requireMentionInGroups: true },
+    );
+    expect(event?.body).toBe(body);
+  });
+
+  it("strips a single mention when the question contains an email address", () => {
+    const event = buildInboundEvent(
+      baseInbound({ body: "@Bot email alice@example.com", isMentioned: true }),
+      { selfWxid: "wxid_bot", requireMentionInGroups: true },
+    );
+    expect(event?.body).toBe("email alice@example.com");
+  });
+
+  it("leaves whitespace intact when no complete prefix matches", () => {
+    const body = "  @Bot";
+    const event = buildInboundEvent(
+      baseInbound({ body, isMentioned: true }),
+      { selfWxid: "wxid_bot", requireMentionInGroups: true },
+    );
+    expect(event?.body).toBe(body);
   });
 
   it("keeps DM unconditionally — gating must not affect private chats", () => {

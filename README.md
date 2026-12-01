@@ -24,7 +24,7 @@ local daemon from `wechat-skill`.
 | Platform | Cross-platform (Tencent's runtime) | macOS only (Apple Silicon, WeChat 4.1.8) |
 | Backend | Tencent's official Weixin SDK | Local LLDB hijack into WeChat.app |
 | Maintainer | Tencent | Community (this repo) |
-| Group support | Not advertised in plugin metadata | DM + group, gated on `mentionedIds` |
+| Group support | Not advertised in plugin metadata | DMs and groups, with optional filtering for mentions of the bot |
 
 The two plugins **complement** each other; install whichever fits your
 deployment. Channel ids are distinct (`openclaw-weixin` vs `wechat-bridge`)
@@ -91,7 +91,7 @@ openclaw gateway --auth none --bind loopback
 | `bridge_port` | `WECHAT_BRIDGE_PORT` | `18400` | |
 | `bridge_bearer` | `WECHAT_BRIDGE_BEARER` | _(unset)_ | required iff bridge was started with bearer enabled |
 | `self_wxid` | `WECHAT_SELF_WXID` | _(unset)_ | operator's wxid; required for group `@`-mention gating |
-| `require_mention_in_groups` | `WECHAT_REQUIRE_GROUP_MENTION` | `true` | drop group inbound when `self_wxid` is not in `mentionedIds` |
+| `require_mention_in_groups` | `WECHAT_REQUIRE_GROUP_MENTION` | `true` | With `self_wxid` set, accept group messages when the bridge reports `isMentioned` or includes `self_wxid` in `mentionedIds`. |
 
 ## Roadmap
 

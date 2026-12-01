@@ -194,7 +194,7 @@ describe("BridgeRuntime — inbound dispatch", () => {
     await new Promise((r) => setTimeout(r, 30));
     await rt.stop();
 
-    expect(events).toEqual(["dm:hi", "group:@bot help"]);
+    expect(events).toEqual(["dm:hi", "group:help"]);
   });
 });
 
